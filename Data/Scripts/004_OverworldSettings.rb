@@ -294,4 +294,33 @@ module Settings
   # Seconds the circle of light grows/shrinks when a ridden Pokémon's Flash
   # turns on or off.
   RIDE_FLASH_TIME = 0.7
+
+  #-----------------------------------------------------------------------------
+  # Unreal time
+  #-----------------------------------------------------------------------------
+  # true: the in-game clock (pbGetTimeNow: day/night tint, time-of-day
+  # encounters, berries, phone calls...) runs on its own, faster than real time.
+  # false: it follows the real clock.
+  UNREAL_TIME = true
+  # 50 = one real second is 50 game seconds (72 real minutes per game day). 60 =
+  # a minute per second.
+  UNREAL_TIME_PROPORTION = 50
+  # Where the clock starts: [year, month, day, hour, minute].
+  UNREAL_TIME_START = [1996, 4, 1, 12, 0]
+  # How often (real seconds) the map's day/night tint is recalculated.
+  UNREAL_TIME_TONE_INTERVAL = 5.0
+  # Time also passes in battle (during the turns and command selection), and in
+  # dialogue and the pause menu on the map. (Not in the Party and Bag screens.)
+  UNREAL_TIME_IN_BATTLE  = true
+  UNREAL_TIME_WHEN_TALKING = true
+  # The time stops while this game switch is ON (nil = no switch).
+  UNREAL_TIME_STOP_SWITCH = nil
+  # true: every month changes seasons like in the Unova games, BW/B2W2.
+  # false: every season is 3 months. March 1st is the start of Spring.
+  GEN_5_SEASONS = false
+  # true: changes which months are assigned to each season.
+  # Ignored if GEN_5_SEASONS = true
+  SOUTHERN_HEMISPHERE = false
+  # true: allows for a blood moon every 6th moon cycle. false: to disable.
+  BLOOD_MOON = true
 end
