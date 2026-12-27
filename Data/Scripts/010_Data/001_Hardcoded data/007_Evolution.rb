@@ -554,6 +554,14 @@ GameData::Evolution.register({
   }
 })
 
+GameData::Evolution.register({
+  :id            => :LevelScreenFlipped,
+  :parameter     => Integer,
+  :level_up_proc => proc { |pkmn, parameter|
+    next pkmn.level >= parameter && ScreenOrientation.flipped_landscape?
+  }
+})
+
 #===============================================================================
 # Evolution methods that trigger when levelling up in battle.
 #===============================================================================

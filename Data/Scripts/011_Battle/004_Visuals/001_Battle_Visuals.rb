@@ -91,6 +91,7 @@ class Battle::Visuals
   end
 
   def pbGraphicsUpdate
+    pbUpdateUnrealTime if Settings::UNREAL_TIME_IN_BATTLE
     # Update lineup animations
     if @animations.length > 0
       shouldCompact = false
