@@ -2,23 +2,755 @@
 # Day and night system.
 #===============================================================================
 def pbGetTimeNow
-  return Time.now
+  return Time.now if !Settings::UNREAL_TIME || !$PokemonGlobal
+  return Time.utc(*Settings::UNREAL_TIME_START) + ($PokemonGlobal.unreal_seconds * Settings::UNREAL_TIME_PROPORTION)
+end
+
+#===============================================================================
+# Unreal time: the in-game clock runs Settings::UNREAL_TIME_PROPORTION times as
+# fast as real time, and only while the game is being played (on the map, in
+# dialogue and menus on the map, and in battle: see below). Its starting date is
+# Settings::UNREAL_TIME_START. The seconds that have passed are saved in
+# $PokemonGlobal.unreal_seconds (real seconds, not game seconds).
+#
+# Script commands for events:
+#   pbAdvanceTimeTo(hour, min = 0, sec = 0)   Skips to that time of day (the next
+#                                             day if it has passed already)
+#   pbAddGameSeconds(n) / pbAddGameMinutes(n) / pbAddGameHours(n) / pbAddGameDays(n)
+#                                             Moves the clock on (or back, if negative)
+#   pbResetUnrealTime                         Back to Settings::UNREAL_TIME_START
+#===============================================================================
+# Called every frame on the map and in battle (see Scene_Map and Battle::Scene::Visuals)
+def pbUpdateUnrealTime
+  return if !Settings::UNREAL_TIME || !$PokemonGlobal
+  return if Settings::UNREAL_TIME_STOP_SWITCH && $game_switches[Settings::UNREAL_TIME_STOP_SWITCH]
+  $PokemonGlobal.unreal_seconds += Graphics.delta
+end
+
+def pbAddGameSeconds(seconds)
+  return if !Settings::UNREAL_TIME || !$PokemonGlobal
+  $PokemonGlobal.unreal_seconds += seconds / Settings::UNREAL_TIME_PROPORTION.to_f
+  PBDayNight.sheduleToneRefresh
+end
+
+def pbAddGameMinutes(minutes)
+  pbAddGameSeconds(60 * minutes)
+end
+
+def pbAddGameHours(hours)
+  pbAddGameMinutes(60 * hours)
+end
+
+def pbAddGameDays(days)
+  pbAddGameHours(24 * days)
+end
+
+# Moves the clock on to the next time that is hour:min:sec (hour is 0-23)
+def pbAdvanceTimeTo(hour, min = 0, sec = 0)
+  raise RangeError.new(_INTL("hour is {1}, should be 0..23", hour)) if hour < 0 || hour > 23
+  now = pbGetTimeNow
+  seconds_now = (now.hour * 3600) + (now.min * 60) + now.sec
+  added = (hour * 3600) + (min * 60) + sec - seconds_now
+  added += 24 * 3600 if added < 0
+  pbAddGameSeconds(added)
+end
+
+def pbResetUnrealTime
+  return if !$PokemonGlobal
+  $PokemonGlobal.unreal_seconds = 0.0
+  PBDayNight.sheduleToneRefresh
 end
 
 #===============================================================================
 #
 #===============================================================================
 module PBDayNight
-  HOURLY_TONES = [
+  HOURLY_TONES = [ # Red, Green, Blue, Gray
+    [[ # Spring - New Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Waxing Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - First Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Waxing Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Full Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Waning Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Last Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Waning Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Spring - Blood Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night           # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)]], # Night
+    [[ # Summer - New Moon
     Tone.new(-70, -90,  15, 55),   # Night           # Midnight
     Tone.new(-70, -90,  15, 55),   # Night
     Tone.new(-70, -90,  15, 55),   # Night
     Tone.new(-70, -90,  15, 55),   # Night
     Tone.new(-60, -70,  -5, 50),   # Night
-    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
     Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Waxing Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - First Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Waxing Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Full Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Waning Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Last Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Waning Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Summer - Blood Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-40, -50, -35, 50),   # Day/morning     # 6AM
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(5, -75,   -40, 40),   # Night
+    Tone.new(-150, -220, -255, 55),   # Night
+    Tone.new(-60, -100, -110, 55)]], # Night
+    [[ # Autumn - New Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
     Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Waxing Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
     Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - First Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Waxing Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Full Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Waning Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Last Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Waning Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Autumn - Blood Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn # 6AM
+    Tone.new(-40, -50, -35, 50),   # Day/morning
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)]], # Night
+    [[ # Winter - New Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
     Tone.new(-20, -25, -15, 20),   # Day/morning
     Tone.new(  0,   0,   0,  0),   # Day
     Tone.new(  0,   0,   0,  0),   # Day
@@ -27,15 +759,217 @@ module PBDayNight
     Tone.new(  0,   0,   0,  0),   # Day/afternoon
     Tone.new(  0,   0,   0,  0),   # Day/afternoon
     Tone.new(  0,   0,   0,  0),   # Day/afternoon
-    Tone.new(  0,   0,   0,  0),   # Day/afternoon
-    Tone.new( -5, -30, -20,  0),   # Day/evening     # 6PM
-    Tone.new(-15, -60, -10, 20),   # Day/evening
-    Tone.new(-15, -60, -10, 20),   # Day/evening
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
     Tone.new(-40, -75,   5, 40),   # Night
     Tone.new(-70, -90,  15, 55),   # Night
-    Tone.new(-70, -90,  15, 55)    # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Waxing Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - First Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Waxing Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Full Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Waning Gibbous
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Last Quarter
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Waning Crescent
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)],  # Night
+    [ # Winter - Blood Moon
+    Tone.new(-70, -90,  15, 55),   # Night           # Midnight
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night           # 6AM
+    Tone.new(-60, -70,  -5, 50),   # Night
+    Tone.new(-40, -50, -35, 50),   # Day/morning/dawn
+    Tone.new(-20, -25, -15, 20),   # Day/morning
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day             # Noon
+    Tone.new(  0,   0,   0,  0),   # Day
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new(  0,   0,   0,  0),   # Day/afternoon
+    Tone.new( -5, -30, -20,  0),   # Day/evening
+    Tone.new(-15, -60, -10, 20),   # Day/evening/dusk # 6PM
+    Tone.new(-40, -75,   5, 40),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55),   # Night
+    Tone.new(-70, -90,  15, 55)]]  # Night
   ]
+
   CACHED_TONE_LIFETIME = 30   # In seconds; recalculates overworld tone once per this time
+  # (With unreal time the tone is recalculated more often, see Settings::UNREAL_TIME_TONE_INTERVAL)
 
   @cachedTone = nil
   @dayNightToneLastUpdate = nil
@@ -46,37 +980,55 @@ module PBDayNight
   # Returns true if it's day.
   def isDay?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour >= 5 && time.hour < 20
+    return time.hour >= 7 && time.hour < 20 if pbGetSeason == 0 # Spring
+    return time.hour >= 5 && time.hour < 21 if pbGetSeason == 1 # Summer
+    return time.hour >= 6 && time.hour < 20 if pbGetSeason == 2 # Autumn
+    return time.hour >= 8 && time.hour < 19 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's night.
   def isNight?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour >= 20 || time.hour < 5
+    return time.hour >= 20 || time.hour < 7 if pbGetSeason == 0 # Spring
+    return time.hour >= 21 || time.hour < 5 if pbGetSeason == 1 # Summer
+    return time.hour >= 20 || time.hour < 6 if pbGetSeason == 2 # Autumn
+    return time.hour >= 19 || time.hour < 8 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's morning.
   def isMorning?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour >= 5 && time.hour < 10
+    return time.hour >= 7 && time.hour < 9 if pbGetSeason == 0 # Spring
+    return time.hour >= 5 && time.hour < 8 if pbGetSeason == 1 # Summer
+    return time.hour >= 6 && time.hour < 9 if pbGetSeason == 2 # Autumn
+    return time.hour >= 8 && time.hour < 10 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's the afternoon.
   def isAfternoon?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour >= 14 && time.hour < 17
+    return time.hour >= 14 && time.hour < 17 if pbGetSeason == 0 # Spring
+    return time.hour >= 15 && time.hour < 18 if pbGetSeason == 1 # Summer
+    return time.hour >= 15 && time.hour < 18 if pbGetSeason == 2 # Autumn
+    return time.hour >= 14 && time.hour < 17 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's the evening.
   def isEvening?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour >= 17 && time.hour < 20
+    return time.hour >= 17 && time.hour < 20 if pbGetSeason == 0 # Spring
+    return time.hour >= 18 && time.hour < 21 if pbGetSeason == 1 # Summer
+    return time.hour >= 18 && time.hour < 20 if pbGetSeason == 2 # Autumn
+    return time.hour >= 17 && time.hour < 19 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's dawn.
   def isDawn?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour == 5
+    return time.hour == 7 if pbGetSeason == 0 # Spring
+    return time.hour == 5 if pbGetSeason == 1 # Summer
+    return time.hour == 6 if pbGetSeason == 2 # Autumn
+    return time.hour == 8 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's noon.
@@ -88,7 +1040,10 @@ module PBDayNight
   # Returns true if it's dusk.
   def isDusk?(time = nil)
     time = pbGetTimeNow if !time
-    return time.hour == 19
+    return time.hour == 19 if pbGetSeason == 0 # Spring
+    return time.hour == 20 if pbGetSeason == 1 # Summer
+    return time.hour == 19 if pbGetSeason == 2 # Autumn
+    return time.hour == 18 if pbGetSeason == 3 # Winter
   end
 
   # Returns true if it's midnight.
@@ -109,11 +1064,17 @@ module PBDayNight
   def getTone
     @cachedTone = Tone.new(0, 0, 0) if !@cachedTone
     return @cachedTone if !Settings::TIME_SHADING
-    if !@dayNightToneLastUpdate || (System.uptime - @dayNightToneLastUpdate >= CACHED_TONE_LIFETIME)
+    lifetime = Settings::UNREAL_TIME ? Settings::UNREAL_TIME_TONE_INTERVAL : CACHED_TONE_LIFETIME
+    if !@dayNightToneLastUpdate || (System.uptime - @dayNightToneLastUpdate >= lifetime)
       getToneInternal
       @dayNightToneLastUpdate = System.uptime
     end
     return @cachedTone
+  end
+
+  # Makes the next getTone recalculate the tone (the time was changed)
+  def sheduleToneRefresh
+    @dayNightToneLastUpdate = nil
   end
 
   def pbGetDayNightMinutes
@@ -126,8 +1087,8 @@ module PBDayNight
     realMinutes = pbGetDayNightMinutes
     hour   = realMinutes / 60
     minute = realMinutes % 60
-    tone         = PBDayNight::HOURLY_TONES[hour]
-    nexthourtone = PBDayNight::HOURLY_TONES[(hour + 1) % 24]
+    tone         = PBDayNight::HOURLY_TONES[pbGetSeason][pbBloodMoon? ? 8 : moonphase][hour]
+    nexthourtone = PBDayNight::HOURLY_TONES[pbGetSeason][pbBloodMoon? ? 8 : moonphase][(hour + 1) % 24]
     # Calculate current tint according to current and next hour's tint and
     # depending on current minute
     @cachedTone.red   = ((nexthourtone.red - tone.red) * minute * @oneOverSixty) + tone.red
@@ -226,7 +1187,12 @@ end
 # Seasons.
 #===============================================================================
 def pbGetSeason
-  return (pbGetTimeNow.mon - 1) % 4
+  # 0 = Spring, 1 = Summer, 2 = Autumn, 3 = Winter
+  return (pbGetTimeNow.mon - 1) % 4 if Settings::GEN_5_SEASONS == true
+  return Settings::SOUTHERN_HEMISPHERE ? 2 : 0 if [3,4,5].include?(pbGetTimeNow.mon)   # Spring/Autumn
+  return Settings::SOUTHERN_HEMISPHERE ? 3 : 1 if [6,7,8].include?(pbGetTimeNow.mon)   # Summer/Winter
+  return Settings::SOUTHERN_HEMISPHERE ? 0 : 2 if [9,10,11].include?(pbGetTimeNow.mon) # Autumn/Spring
+  return Settings::SOUTHERN_HEMISPHERE ? 1 : 3 if [12,1,2].include?(pbGetTimeNow.mon)  # Winter/Summer
 end
 
 def pbIsSeason(seasonVariable, *arg)
@@ -287,12 +1253,30 @@ def moonphase(time = nil)
   j -= (((yy / 100.0) + 49).floor * 0.75).floor - 38 if j > 2_299_160
   j += (((time.hour * 60) + (time.min * 60)) + time.sec) / 86_400.0
   v = (j - 2_451_550.1) / 29.530588853
-  v = v - v.floor + ((v < 0) ? 1 : 0)
+  v = v - v.floor
   ag = v * 29.53
   transitions.length.times do |i|
     return i if ag <= transitions[i]
   end
   return 0
+end
+
+# The number of the lunar cycle: whole cycles since the new moon of 6 Jan 2000
+# (counted the way moonphase does, so the two always agree)
+def pbMoonCycle(time = nil)
+  time = pbGetTimeNow if !time
+  yy = time.year - ((12 - time.mon) / 10.0).floor
+  j = (365.25 * (4712 + yy)).floor + ((((time.mon + 9) % 12) * 30.6) + 0.5).floor + time.day + 59
+  j -= (((yy / 100.0) + 49).floor * 0.75).floor - 38 if j > 2_299_160
+  return ((j - 2_451_550.1) / 29.530588853).floor
+end
+
+# Because it comes from the cycle number, a blood moon is always on the same
+# day of the game, and nothing needs saving.
+def pbBloodMoon?(time = nil)
+  return false if Settings::BLOOD_MOON == false
+  return false if moonphase(time) != 4
+  return (pbMoonCycle(time)) % 6 == 0
 end
 
 # Calculates the zodiac sign based on the given month and day:

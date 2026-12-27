@@ -615,3 +615,21 @@ def pbScreenCapture
   end
   pbSEPlay("Screenshot") if FileTest.audio_exist?("Audio/SE/Screenshot")
 end
+
+module ScreenOrientation
+  # 0 = landscape, 1 = portrait, 2 = landscape (flipped), 3 = portrait (flipped)
+  def self.current
+    size = 156                                # size of the DEVMODEA structure
+    buffer = ("\0" * size).b
+    buffer[36, 2] = [size].pack("S")          # dmSize
+    func = MiniFFI.new("user32.dll", "EnumDisplaySettingsA", "llp", "l")
+    return 0 if func.call(0, -1, buffer) == 0 # -1 = current settings
+    return buffer.byteslice(52, 4).unpack1("L") # dmDisplayOrientation
+  rescue StandardError, LoadError
+    return 0                                  # not on Windows, or the call failed
+  end
+
+  def self.flipped_landscape?
+    return current == 2
+  end
+end

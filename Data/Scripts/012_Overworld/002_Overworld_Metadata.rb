@@ -3,6 +3,12 @@
 # span multiple maps.
 #===============================================================================
 class PokemonGlobalMetadata
+  # (nil in saves made before unreal time)
+  def unreal_seconds
+    @unreal_seconds = 0.0 if !@unreal_seconds
+    return @unreal_seconds
+  end
+
   # Movement
   attr_accessor :bicycle
   attr_accessor :surfing
@@ -21,6 +27,7 @@ class PokemonGlobalMetadata
   attr_accessor :rock_climbing   # true while climbing rock with the Rock Climb move
   # Player data
   attr_accessor :startTime
+  attr_writer   :unreal_seconds   # Real seconds played, for the in-game clock (see pbGetTimeNow)
   attr_accessor :stepcount
   attr_accessor :pcItemStorage
   attr_accessor :mailbox
@@ -80,6 +87,7 @@ class PokemonGlobalMetadata
     @rock_climbing        = false
     # Player data
     @startTime            = Time.now
+    @unreal_seconds       = 0.0
     @stepcount            = 0
     @pcItemStorage        = nil
     @mailbox              = nil

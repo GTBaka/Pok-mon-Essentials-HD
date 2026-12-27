@@ -799,6 +799,7 @@ class PokemonSpawner
   # Noticing the player
   #---------------------------------------------------------------------------
   def notice_check(s)
+    return if pbSoaring?   # (nothing sees a player that is high in the air)
     return if @clock < s.next_notice
     s.next_notice = @clock + Settings::SPAWN_NOTICE_INTERVAL
     chance = notice_chance(s.event)
@@ -990,6 +991,7 @@ class PokemonSpawner
   # (Called by the event's own script command.)
   #---------------------------------------------------------------------------
   def contact(event_id)
+    return if pbSoaring?
     s = @spawns[event_id]
     return if !s || s.state == :gone || s.state == :fading
     ev = s.event
