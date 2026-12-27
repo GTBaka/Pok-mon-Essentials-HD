@@ -138,6 +138,7 @@ class Scene_Map
   end
 
   def miniupdate
+    pbUpdateUnrealTime if Settings::UNREAL_TIME_WHEN_TALKING
     $game_temp.in_mini_update = true
     loop do
       $game_player.update
@@ -180,6 +181,7 @@ class Scene_Map
   end
 
   def update
+    pbUpdateUnrealTime
     loop do
       pbMapInterpreter.update
       $game_player.update

@@ -188,6 +188,7 @@ class Game_Event < Game_Character
     # A spawned Pokémon that walks into the player starts the battle (events
     # normally need the Event Touch trigger for that)
     return if @trigger != 2 && !@ow_spawned   # Event touch
+    return if @ow_spawned && pbSoaring?   # (the player is in the air)
     return if $game_system.map_interpreter.running?
     case dir
     when 2
